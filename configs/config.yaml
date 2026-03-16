@@ -1,0 +1,95 @@
+# 手术视频风险预测模型配置
+
+# 数据配置
+data:
+  video_fps: 30                    # 视频帧率
+  sensor_sampling_rate: 50         # 传感器采样频率 (Hz)
+  target_size: [224, 224]          # 视频输入尺寸
+  clip_length: 16                  # 视频片段长度（帧）
+  
+# 风险阈值配置 (基于位移 mm)
+# 根据客户需求定义：
+# - 15mm：弹性与塑性的分界点，为中风险起始节点
+# - 45mm：材料承载能力峰值点，为高风险起始节点
+# - 50mm：材料完全失效临界点
+risk_thresholds:
+  low_risk_max: 15                 # 低风险上限 (中风险起始节点)
+  medium_risk_max: 35              # 中风险上限
+  high_risk_max: 45                # 高风险上限 (高风险起始节点)
+  critical_threshold: 50           # 极高风险阈值 (材料失效临界点)
+  
+  # 风险等级映射
+  risk_levels:
+    low: {min: 0, max: 15, label: "低风险", color: "#52c41a", description: "低位移区间，风险增长缓慢"}
+    medium: {min: 15, max: 35, label: "中风险", color: "#faad14", description: "中位移区间，风险加速增长"}
+    high: {min: 35, max: 45, label: "高风险", color: "#fa8c16", description: "高位移区间，接近承载极限"}
+    critical: {min: 45, max: 50, label: "极高风险", color: "#f5222d", description: "临界区，材料即将失效"}
+    failure: {min: 50, max: 999, label: "材料失效", color: "#820014", description: "材料完全失效"}
+
+# 方案A: 传统CV方法配置
+scheme_a:
+  name: "optical_flow_tracker"
+  method: "optical_flow"           # optical_flow | feature_tracking | template_matching
+  tracking_points: 20              # 跟踪点数量
+  lk_params:
+    winSize: [15, 15]
+    maxLevel: 2
+    criteria: [3, 10, 0.03]
+  farneback_params:
+    pyr_scale: 0.5
+    levels: 3
+    winsize: 15
+    iterations: 3
+    poly_n: 5
+    poly_sigma: 1.2
+  displacement_scale: 0.1          # 像素到位移的转换系数 (需要校准)
+  
+# 方案B: 多模态融合配置
+scheme_b:
+  name: "multimodal_fusion"
+  video_encoder: "resnet3d"        # resnet3d | slowfast
+  sensor_encoder: "lstm"           # lstm | cnn | transformer
+  fusion_method: "attention"       # concat | attention | bilinear
+  hidden_dim: 256
+  num_layers: 2
+  dropout: 0.3
+  pretrained: true
+  
+# 方案C: 端到端视频预测配置
+scheme_c:
+  name: "end_to_end_video"
+  backbone: "timesformer"          # timesformer | slowfast | i3d | x3d
+  num_classes: 4                   # 4个风险等级
+  temporal_dim: 8                  # 时间维度
+  spatial_dim: 224
+  pretrained: true
+  
+# 训练配置
+training:
+  batch_size: 2                    # 小样本，小batch
+  num_epochs: 100
+  learning_rate: 0.0001
+  weight_decay: 0.0001
+  early_stopping_patience: 20
+  val_split: 0.25                  # 4个视频 -> 3训练 1验证
+  
+# 数据增强 (小样本关键)
+augmentation:
+  spatial:
+    random_crop: true
+    random_flip: true
+    color_jitter: 0.2
+  temporal:
+    random_temporal_crop: true
+    temporal_jitter: 0.1
+  
+# 输出配置
+output:
+  save_dir: "./outputs"
+  save_predictions: true
+  plot_format: ["png", "html"]     # 静态图和交互式
+  
+# 可视化配置
+visualization:
+  risk_curve_smooth: 0.9           # 风险曲线平滑系数
+  update_interval: 0.5             # UI更新间隔（秒）
